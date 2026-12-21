@@ -101,13 +101,13 @@ tickets:
       until: "2026-11-15"
       price: 20000
       note: "First 50 tickets, registration on afroin.org only"
-    - period: "From Nov 16"
+    - period: "Until Jan 14"
       from: "2026-11-16"
-      until: "2026-12-16"
+      until: "2027-01-14"
       price: 35000
       note: "Presale, 150 tickets"
-    - period: "From Dec 17"
-      from: "2026-12-17"
+    - period: "From Jan 15"
+      from: "2027-01-15"
       price: 45000
       note: "150 tickets"
 ---
