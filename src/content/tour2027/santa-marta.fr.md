@@ -101,13 +101,13 @@ tickets:
       until: "2026-11-15"
       price: 20000
       note: "50 premiers billets, uniquement sur inscription sur afroin.org"
-    - period: "Dès le 16 nov"
+    - period: "Jusqu'au 14 janv"
       from: "2026-11-16"
-      until: "2026-12-16"
+      until: "2027-01-14"
       price: 35000
       note: "Prévente, 150 billets"
-    - period: "Dès le 17 déc"
-      from: "2026-12-17"
+    - period: "Dès le 15 janv"
+      from: "2027-01-15"
       price: 45000
       note: "150 billets"
 ---
