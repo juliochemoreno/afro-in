@@ -4,6 +4,7 @@ import * as React from "react";
 import { Eye, CheckCircle2, Copy, Check, Gift, Download, Mail, Search, Ticket, Clock, ScanLine, Wallet, User, Phone } from "lucide-react";
 
 import type { ColDef } from "ag-grid-community";
+import { useGridFilter, type CustomFilterProps } from "ag-grid-react";
 import AdminGrid from "@/components/admin/AdminGrid";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -70,15 +71,6 @@ const STATUS: Record<string, { label: string; cls: string }> = {
     cls: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400",
   },
 };
-
-// Quick status filter above the grid (Julio, 2026-12-21).
-const STATUS_FILTERS = [
-  { value: "all", label: "Todos" },
-  { value: "completed", label: "Pagados" },
-  { value: "pending", label: "Pendientes" },
-  { value: "rejected", label: "Rechazados" },
-] as const;
-type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
 
 function formatDate(ts?: string | null): string {
   if (!ts) return "—";
@@ -217,6 +209,58 @@ function CheckedInCell(p: any) {
   );
 }
 
+// What the Estado column shows: courtesies apart from the paid purchases.
+const STATUS_OPTIONS = [
+  { value: "completed", label: "Pagado" },
+  { value: "courtesy", label: "Cortesía" },
+  { value: "pending", label: "Pendiente" },
+  { value: "rejected", label: "Rechazado" },
+] as const;
+
+function shownStatus(o: TicketOrderRow): string {
+  return o.provider === "courtesy" ? "courtesy" : o.status;
+}
+
+// Estado column filter: tick the statuses to show (model null = all).
+function StatusColumnFilter({ model, onModelChange }: CustomFilterProps<TicketOrderRow, any, string[]>) {
+  const doesFilterPass = React.useCallback(
+    ({ data }: { data: TicketOrderRow }) => !model || model.includes(shownStatus(data)),
+    [model]
+  );
+  useGridFilter({ doesFilterPass });
+
+  const all = STATUS_OPTIONS.map((o) => o.value as string);
+  const selected = model ?? all;
+  const set = (next: string[]) => onModelChange(next.length === all.length ? null : next);
+  const toggle = (v: string) =>
+    set(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]);
+
+  return (
+    <div className="flex min-w-[180px] flex-col gap-0.5 p-2 text-sm">
+      <label className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-semibold">
+        <input
+          type="checkbox"
+          className="accent-primary size-4"
+          checked={selected.length === all.length}
+          onChange={() => set(selected.length === all.length ? [] : all)}
+        />
+        Todos
+      </label>
+      {STATUS_OPTIONS.map((o) => (
+        <label key={o.value} className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5">
+          <input
+            type="checkbox"
+            className="accent-primary size-4"
+            checked={selected.includes(o.value)}
+            onChange={() => toggle(o.value)}
+          />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function StatusCell(p: any) {
   const d = p.data as TicketOrderRow;
   if (d.provider === "courtesy") {
@@ -312,7 +356,6 @@ interface DashboardProps {
 export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
   const [orders, setOrders] = React.useState<TicketOrderRow[]>([]);
   const [search, setSearch] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
   const [loading, setLoading] = React.useState(true);
   const [selected, setSelected] = React.useState<TicketOrderRow | null>(null);
   const [tickets, setTickets] = React.useState<TicketItem[] | null>(null);
@@ -494,6 +537,7 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
         field: "status",
         width: 130,
         cellRenderer: StatusCell,
+        filter: StatusColumnFilter,
       },
       {
         headerName: "",
@@ -513,23 +557,14 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
     [orders, event]
   );
 
-  // Purchases per status, shown on the quick filter.
-  const statusCounts = React.useMemo(() => {
-    const counts: Record<string, number> = { all: ownOrders.length };
-    for (const o of ownOrders) counts[o.status] = (counts[o.status] || 0) + 1;
-    return counts;
-  }, [ownOrders]);
-
   const visibleOrders = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    const byStatus =
-      statusFilter === "all" ? ownOrders : ownOrders.filter((o) => o.status === statusFilter);
-    if (!q) return byStatus;
-    return byStatus.filter((o) =>
+    if (!q) return ownOrders;
+    return ownOrders.filter((o) =>
       [String(o.id), o.bold_order_id ? orderRef(o.bold_order_id) : "", o.event_name, o.buyer_name, o.buyer_email, o.buyer_phone]
         .some((v) => String(v ?? "").toLowerCase().includes(q))
     );
-  }, [ownOrders, search, statusFilter]);
+  }, [ownOrders, search]);
 
   // One event's totals (only on the event's page: across all events they would grow forever).
   const eventStats = React.useMemo(() => {
@@ -592,33 +627,6 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
             placeholder={event ? "Buscar por compra, nombre, correo o teléfono" : "Buscar por compra, evento, nombre, correo o teléfono"}
             className="border-border bg-background pl-9 shadow-sm"
           />
-        </div>
-        <div
-          role="group"
-          aria-label="Filtrar por estado"
-          className="bg-muted inline-flex shrink-0 items-center gap-1 rounded-lg p-1"
-        >
-          {STATUS_FILTERS.map((f) => {
-            const active = statusFilter === f.value;
-            return (
-              <button
-                key={f.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setStatusFilter(f.value)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
-                  active
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {f.label}
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {statusCounts[f.value] ?? 0}
-                </span>
-              </button>
-            );
-          })}
         </div>
         <div className="flex items-center gap-2">
           <button
