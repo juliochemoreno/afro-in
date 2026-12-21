@@ -71,6 +71,15 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   },
 };
 
+// Quick status filter above the grid (Julio, 2026-12-21).
+const STATUS_FILTERS = [
+  { value: "all", label: "Todos" },
+  { value: "completed", label: "Pagados" },
+  { value: "pending", label: "Pendientes" },
+  { value: "rejected", label: "Rechazados" },
+] as const;
+type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
+
 function formatDate(ts?: string | null): string {
   if (!ts) return "—";
   const d = new Date(ts.includes("T") ? ts : ts.replace(" ", "T") + "Z");
@@ -303,6 +312,7 @@ interface DashboardProps {
 export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
   const [orders, setOrders] = React.useState<TicketOrderRow[]>([]);
   const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
   const [loading, setLoading] = React.useState(true);
   const [selected, setSelected] = React.useState<TicketOrderRow | null>(null);
   const [tickets, setTickets] = React.useState<TicketItem[] | null>(null);
@@ -498,15 +508,28 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
     [event]
   );
 
+  const ownOrders = React.useMemo(
+    () => (event ? orders.filter((o) => o.event_id === event.id) : orders),
+    [orders, event]
+  );
+
+  // Purchases per status, shown on the quick filter.
+  const statusCounts = React.useMemo(() => {
+    const counts: Record<string, number> = { all: ownOrders.length };
+    for (const o of ownOrders) counts[o.status] = (counts[o.status] || 0) + 1;
+    return counts;
+  }, [ownOrders]);
+
   const visibleOrders = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    const own = event ? orders.filter((o) => o.event_id === event.id) : orders;
-    if (!q) return own;
-    return own.filter((o) =>
+    const byStatus =
+      statusFilter === "all" ? ownOrders : ownOrders.filter((o) => o.status === statusFilter);
+    if (!q) return byStatus;
+    return byStatus.filter((o) =>
       [String(o.id), o.bold_order_id ? orderRef(o.bold_order_id) : "", o.event_name, o.buyer_name, o.buyer_email, o.buyer_phone]
         .some((v) => String(v ?? "").toLowerCase().includes(q))
     );
-  }, [orders, search]);
+  }, [ownOrders, search, statusFilter]);
 
   // One event's totals (only on the event's page: across all events they would grow forever).
   const eventStats = React.useMemo(() => {
@@ -570,6 +593,33 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
             className="border-border bg-background pl-9 shadow-sm"
           />
         </div>
+        <div
+          role="group"
+          aria-label="Filtrar por estado"
+          className="bg-muted inline-flex shrink-0 items-center gap-1 rounded-lg p-1"
+        >
+          {STATUS_FILTERS.map((f) => {
+            const active = statusFilter === f.value;
+            return (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(f.value)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
+                  active
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {f.label}
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {statusCounts[f.value] ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -628,7 +678,11 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
         loading={loading}
         rowHeight={56}
         onRowClicked={(e: any) => e.data && onView(e.data)}
-        overlayNoRowsTemplate="Aún no hay compras de entradas."
+        overlayNoRowsTemplate={
+          ownOrders.length === 0
+            ? "Aún no hay compras de entradas."
+            : "No hay compras con este filtro."
+        }
       />
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
