@@ -35,9 +35,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return json({ error: "Provider not configured" }, 500);
     }
 
-    // Ask Bold only about orders that exist and are still pending: an unknown
-    // id must not spend the merchant's voucher API quota, and a decided order
-    // (completed by the webhook, free or courtesy) needs no query.
+    // Ask Bold only about orders that exist and are not paid yet: an unknown
+    // id must not spend the merchant's voucher API quota, and a completed order
+    // (by the webhook, free or courtesy) needs no query. A rejected order is
+    // asked again: the buyer may have retried in the same checkout and paid.
     const row = await env.DB.prepare(
       `SELECT status FROM ticket_orders WHERE bold_order_id = ?`
     )
@@ -52,7 +53,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       providerStatus: "",
       changed: false,
     };
-    if (row.status === "pending") {
+    if (row.status === "pending" || row.status === "rejected") {
       // A Bold outage (fetch throws) must not fail the receipt: treat it as
       // "no answer yet"; D1 decides below.
       try {

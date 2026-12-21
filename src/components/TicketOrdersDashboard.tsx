@@ -4,6 +4,7 @@ import * as React from "react";
 import { Eye, CheckCircle2, Copy, Check, Gift, Download, Mail, Search, Ticket, Clock, ScanLine, Wallet, User, Phone } from "lucide-react";
 
 import type { ColDef } from "ag-grid-community";
+import { useGridFilter, type CustomFilterProps } from "ag-grid-react";
 import AdminGrid from "@/components/admin/AdminGrid";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -204,6 +205,58 @@ function CheckedInCell(p: any) {
       <span className="text-foreground text-sm">
         {d.checked_in_count}/{d.ticket_count || d.quantity}
       </span>
+    </div>
+  );
+}
+
+// What the Estado column shows: courtesies apart from the paid purchases.
+const STATUS_OPTIONS = [
+  { value: "completed", label: "Pagado" },
+  { value: "courtesy", label: "Cortesía" },
+  { value: "pending", label: "Pendiente" },
+  { value: "rejected", label: "Rechazado" },
+] as const;
+
+function shownStatus(o: TicketOrderRow): string {
+  return o.provider === "courtesy" ? "courtesy" : o.status;
+}
+
+// Estado column filter: tick the statuses to show (model null = all).
+function StatusColumnFilter({ model, onModelChange }: CustomFilterProps<TicketOrderRow, any, string[]>) {
+  const doesFilterPass = React.useCallback(
+    ({ data }: { data: TicketOrderRow }) => !model || model.includes(shownStatus(data)),
+    [model]
+  );
+  useGridFilter({ doesFilterPass });
+
+  const all = STATUS_OPTIONS.map((o) => o.value as string);
+  const selected = model ?? all;
+  const set = (next: string[]) => onModelChange(next.length === all.length ? null : next);
+  const toggle = (v: string) =>
+    set(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]);
+
+  return (
+    <div className="flex min-w-[180px] flex-col gap-0.5 p-2 text-sm">
+      <label className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-semibold">
+        <input
+          type="checkbox"
+          className="accent-primary size-4"
+          checked={selected.length === all.length}
+          onChange={() => set(selected.length === all.length ? [] : all)}
+        />
+        Todos
+      </label>
+      {STATUS_OPTIONS.map((o) => (
+        <label key={o.value} className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5">
+          <input
+            type="checkbox"
+            className="accent-primary size-4"
+            checked={selected.includes(o.value)}
+            onChange={() => toggle(o.value)}
+          />
+          {o.label}
+        </label>
+      ))}
     </div>
   );
 }
@@ -484,6 +537,7 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
         field: "status",
         width: 130,
         cellRenderer: StatusCell,
+        filter: StatusColumnFilter,
       },
       {
         headerName: "",
@@ -498,15 +552,19 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
     [event]
   );
 
+  const ownOrders = React.useMemo(
+    () => (event ? orders.filter((o) => o.event_id === event.id) : orders),
+    [orders, event]
+  );
+
   const visibleOrders = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    const own = event ? orders.filter((o) => o.event_id === event.id) : orders;
-    if (!q) return own;
-    return own.filter((o) =>
+    if (!q) return ownOrders;
+    return ownOrders.filter((o) =>
       [String(o.id), o.bold_order_id ? orderRef(o.bold_order_id) : "", o.event_name, o.buyer_name, o.buyer_email, o.buyer_phone]
         .some((v) => String(v ?? "").toLowerCase().includes(q))
     );
-  }, [orders, search]);
+  }, [ownOrders, search]);
 
   // One event's totals (only on the event's page: across all events they would grow forever).
   const eventStats = React.useMemo(() => {
@@ -628,7 +686,11 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
         loading={loading}
         rowHeight={56}
         onRowClicked={(e: any) => e.data && onView(e.data)}
-        overlayNoRowsTemplate="Aún no hay compras de entradas."
+        overlayNoRowsTemplate={
+          ownOrders.length === 0
+            ? "Aún no hay compras de entradas."
+            : "No hay compras con este filtro."
+        }
       />
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
