@@ -150,9 +150,23 @@ export function confirmTargetForOrder(orderId: string): ConfirmTarget {
 }
 
 /**
+ * Which stored statuses a final Bold status may replace. A buyer can retry in
+ * the same Bold checkout after a rejection, and the retry keeps the same order
+ * id: an approval must then replace the earlier "rejected" (order #21,
+ * 2026-12-16, paid without tickets). A rejection only replaces "pending", and
+ * nothing replaces "completed".
+ */
+export function replaceableStatuses(next: DonorStatus): DonorStatus[] {
+  if (next === "completed") return ["pending", "rejected"];
+  if (next === "rejected") return ["pending"];
+  return [];
+}
+
+/**
  * Confirm a Bold order by querying the voucher and updating the target row
- * idempotently. Only promotes rows still in 'pending' state, so duplicate
- * webhook/redirect calls cannot double-count. Shared by the webhook and the
+ * idempotently. Promotes rows still pending (or rejected, when Bold now
+ * approves; see replaceableStatuses), so duplicate webhook/redirect calls
+ * cannot double-count. Shared by the webhook and the
  * /gracias and /pedido fallback endpoints. Defaults to the donors table for
  * backward compatibility.
  */
@@ -174,13 +188,14 @@ export async function confirmBoldOrder(
   const ts = target.timestampColumn;
   const tsExpr = donorStatus === "completed" ? "CURRENT_TIMESTAMP" : ts;
 
+  const from = replaceableStatuses(donorStatus);
   const result = await db
     .prepare(
       `UPDATE ${target.table}
        SET status = ?, provider_status = ?, transaction_id = ?, ${ts} = ${tsExpr}
-       WHERE bold_order_id = ? AND status = 'pending'`
+       WHERE bold_order_id = ? AND status IN (${from.map(() => "?").join(", ")})`
     )
-    .bind(donorStatus, providerStatus, voucher?.transactionId ?? null, orderId)
+    .bind(donorStatus, providerStatus, voucher?.transactionId ?? null, orderId, ...from)
     .run();
 
   return {
