@@ -19,6 +19,8 @@ interface Props {
   remainingNote?: string;
   /** Single-price events: the price shown beside the quantity ("$50.000 COP"). */
   qtyPrice?: string;
+  /** Sign-up events: one registration per purchase, with no quantity to pick. */
+  signup?: boolean;
   /** Localized success page path, e.g. /entradas. */
   successPath: string;
   t: Record<string, string>;
@@ -76,10 +78,11 @@ export default function TicketCheckoutForm({
   countries,
   price: initialPrice,
   remaining,
+  signup = false,
   successPath,
   t,
 }: Props) {
-  const maxQty = Math.max(1, Math.min(MAX_QTY, remaining));
+  const maxQty = signup ? 1 : Math.max(1, Math.min(MAX_QTY, remaining));
   const [qty, setQty] = React.useState(1);
   // The price shown; the server may answer that it changed (staged prices).
   const [price, setPrice] = React.useState(initialPrice);
@@ -186,7 +189,7 @@ export default function TicketCheckoutForm({
         amount: data.amount,
         apiKey: data.apiKey,
         integritySignature: data.integritySignature,
-        description: `Entradas AFRO IN — ${eventName}`,
+        description: `${signup ? "Inscripción" : "Entradas"} AFRO IN — ${eventName}`,
         customerData: buildCustomerData({
           name: form.name,
           email: form.email,
@@ -228,40 +231,44 @@ export default function TicketCheckoutForm({
 
   return (
     <div className="tix-form">
-      <div className="tix-qty">
-        {/* Left of the stepper: the price (single-price events) or a short
-            caption, plus the few-left note; the full question is for screen readers. */}
-        <span className="tix-qty-label">
-          <label className="tix-qty-q">{t["tix.form.quantity"]}</label>
-          {qtyPrice ? (
-            <span className="tix-qty-price">
-              <strong>{qtyPrice}</strong>
-            </span>
-          ) : (
-            !remainingNote && <span className="tix-qty-caption" aria-hidden="true">{t["tix.form.qtyShort"]}</span>
+      {(!signup || remainingNote || qtyPrice) && (
+        <div className="tix-qty">
+          {/* Left of the stepper: the price (single-price events) or a short
+              caption, plus the few-left note; the full question is for screen readers. */}
+          <span className="tix-qty-label">
+            {!signup && <label className="tix-qty-q">{t["tix.form.quantity"]}</label>}
+            {qtyPrice ? (
+              <span className="tix-qty-price">
+                <strong>{qtyPrice}</strong>
+              </span>
+            ) : (
+              !remainingNote && <span className="tix-qty-caption" aria-hidden="true">{t["tix.form.qtyShort"]}</span>
+            )}
+            {remainingNote && <span className="tix-qty-left">{remainingNote}</span>}
+          </span>
+          {!signup && (
+            <div className="tix-stepper">
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                disabled={qty <= 1}
+                aria-label={t["tix.form.qty.less"]}
+              >
+                −
+              </button>
+              <span aria-live="polite">{qty}</span>
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                disabled={qty >= maxQty}
+                aria-label={t["tix.form.qty.more"]}
+              >
+                +
+              </button>
+            </div>
           )}
-          {remainingNote && <span className="tix-qty-left">{remainingNote}</span>}
-        </span>
-        <div className="tix-stepper">
-          <button
-            type="button"
-            onClick={() => setQty((q) => Math.max(1, q - 1))}
-            disabled={qty <= 1}
-            aria-label={t["tix.form.qty.less"]}
-          >
-            −
-          </button>
-          <span aria-live="polite">{qty}</span>
-          <button
-            type="button"
-            onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
-            disabled={qty >= maxQty}
-            aria-label={t["tix.form.qty.more"]}
-          >
-            +
-          </button>
         </div>
-      </div>
+      )}
 
       <div className={fieldClass("name")}>
         <label htmlFor="tix-name">{t["tix.form.name"]}</label>
