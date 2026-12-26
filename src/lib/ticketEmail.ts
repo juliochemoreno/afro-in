@@ -26,12 +26,16 @@ const COPY = {
     hello: "Hola, {name}:",
     leadOne: "Tu compra está confirmada. Aquí está tu entrada para {event}.",
     leadMany: "Tu compra está confirmada. Aquí están tus {n} entradas para {event}.",
+    againOne: "Aquí está tu entrada para {event}.",
+    againMany: "Aquí están tus {n} entradas para {event}.",
     zone: "(hora de Colombia)",
     button: "Ver mis entradas",
     ticket: "Entrada {i}",
     code: "Código",
     hint: "Muestra el QR en la entrada, desde el celular o impreso. Cada QR vale para una persona.",
     reason: "Recibes este correo porque compraste entradas en afroin.org.",
+    reasonAgain:
+      "Recibes este correo porque pediste tus entradas en afroin.org. Si no fuiste tú, puedes ignorarlo.",
     bye: "Nos vemos allá.",
   },
   en: {
@@ -39,12 +43,16 @@ const COPY = {
     hello: "Hi {name},",
     leadOne: "Your purchase is confirmed. Here is your ticket for {event}.",
     leadMany: "Your purchase is confirmed. Here are your {n} tickets for {event}.",
+    againOne: "Here is your ticket for {event}.",
+    againMany: "Here are your {n} tickets for {event}.",
     zone: "(Colombia time)",
     button: "View my tickets",
     ticket: "Ticket {i}",
     code: "Code",
     hint: "Show the QR at the entrance, on your phone or printed. Each QR admits one person.",
     reason: "You are receiving this email because you bought tickets on afroin.org.",
+    reasonAgain:
+      "You are receiving this email because you asked for your tickets on afroin.org. If it wasn't you, you can ignore it.",
     bye: "See you there.",
   },
   fr: {
@@ -52,12 +60,16 @@ const COPY = {
     hello: "Bonjour {name},",
     leadOne: "Ton achat est confirmé. Voici ton billet pour {event}.",
     leadMany: "Ton achat est confirmé. Voici tes {n} billets pour {event}.",
+    againOne: "Voici ton billet pour {event}.",
+    againMany: "Voici tes {n} billets pour {event}.",
     zone: "(heure de Colombie)",
     button: "Voir mes billets",
     ticket: "Billet {i}",
     code: "Code",
     hint: "Présente le QR à l'entrée, sur ton téléphone ou imprimé. Chaque QR est valable pour une personne.",
     reason: "Tu reçois cet e-mail parce que tu as acheté des billets sur afroin.org.",
+    reasonAgain:
+      "Tu reçois cet e-mail parce que tu as demandé tes billets sur afroin.org. Si ce n'était pas toi, tu peux l'ignorer.",
     bye: "À bientôt là-bas.",
   },
 } satisfies Record<EmailLang, Record<string, string>>;
@@ -78,6 +90,8 @@ export interface TicketEmailInput {
   subjectPrefix?: string;
   /** The AFRO IN logo (PNG, base64), sent as an inline image; text without it. */
   logoPng?: string;
+  /** Asked for from "Mis entradas": it must not read like a new purchase. */
+  onRequest?: boolean;
 }
 
 export interface TicketEmail {
@@ -116,7 +130,8 @@ export function buildTicketEmail(input: TicketEmailInput): TicketEmail {
   const firstName = input.buyerName.trim().split(/\s+/)[0] || input.buyerName.trim();
   const n = input.codes.length;
   // The lead names the event, so the block below shows only date and venue.
-  const lead = fill(n === 1 ? c.leadOne : c.leadMany, { n, event: input.event.name });
+  const [one, many] = input.onRequest ? [c.againOne, c.againMany] : [c.leadOne, c.leadMany];
+  const lead = fill(n === 1 ? one : many, { n, event: input.event.name });
   const when = dateLine(input.lang, input.event.eventDate, input.event.endDate);
   const where = [input.event.venue, input.event.city]
     .map((s) => (s ?? "").trim())
@@ -192,7 +207,7 @@ export function buildTicketEmail(input: TicketEmailInput): TicketEmail {
     preheader: lead,
     bodyHtml,
     bodyText,
-    reason: c.reason,
+    reason: input.onRequest ? c.reasonAgain : c.reason,
     withLogo: Boolean(input.logoPng),
   });
 

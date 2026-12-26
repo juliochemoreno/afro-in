@@ -18,10 +18,11 @@ test("isPalenquePath matches es/en/fr palenque pages only", () => {
   assert.equal(isPalenquePath("/programacion"), false);
 });
 
-test("buildMainMenu has 4 items, 3 Nosotros children and 7 footer links", () => {
+test("buildMainMenu has 4 items, 3 Nosotros children and 8 footer links", () => {
   const m = buildMainMenu((k: string) => k, (p: string, l: string) => `/${l}${p}`, "es");
   assert.equal(m.items.length, 4);
   assert.equal(m.items[3].children?.length, 3);
-  assert.equal(m.footerLinks.length, 7);
+  assert.equal(m.footerLinks.length, 8);
+  assert.deepEqual(m.footerLinks[2], { href: "/es/entradas", label: "nav.tickets" });
   assert.equal(m.passUrl, "/es/eventos/pase-afroin-2027-santa-marta");
 });

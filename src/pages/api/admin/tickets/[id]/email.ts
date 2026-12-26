@@ -31,7 +31,7 @@ export const POST: APIRoute = async (ctx) => {
 
   const result = await sendTicketEmail(env, order.bold_order_id, {
     origin: ctx.url.origin,
-    force: true,
+    sender: "admin",
   });
   const row = await env.DB.prepare(
     `SELECT email_status, email_sent_at, email_error FROM ticket_orders WHERE id = ?`
