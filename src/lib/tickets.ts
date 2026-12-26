@@ -7,6 +7,7 @@ import { generateOrderId } from "@/lib/bold";
 import { BOLD_MIN_AMOUNT, CheckoutError } from "@/lib/orders";
 import { normalizeStoredPhone } from "@/lib/checkoutFields";
 import { doorDay, doorDayIndex, isMultiDay } from "@/lib/doorDay";
+import { isSignupEvent } from "@/lib/programacion";
 import {
   HOLD_MINUTES,
   bogotaToday,
@@ -346,7 +347,9 @@ export async function createPendingTicketOrder(
   if (!phone) throw new CheckoutError("Teléfono inválido");
 
   const qty = Math.trunc(Number(input.quantity));
-  if (!Number.isFinite(qty) || qty < 1 || qty > MAX_QTY)
+  // A sign-up is one per purchase, so every dancer is on the list by name.
+  const maxQty = isSignupEvent(slug) ? 1 : MAX_QTY;
+  if (!Number.isFinite(qty) || qty < 1 || qty > maxQty)
     throw new CheckoutError("Cantidad inválida");
 
   const event = await db
