@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import TicketList, { type TicketView } from "@/components/TicketList";
+import { CONTACT_EMAIL, WHATSAPP_URL } from "@/lib/contact";
 import { shortDateRange } from "@/lib/eventDisplay";
 
 interface Props {
@@ -9,18 +10,13 @@ interface Props {
   eventsPath: string;
   /** Localized tickets base path, e.g. /entradas — used to build the permalink. */
   ticketsPath: string;
-  /** When set (permanent [token] page in pending state), confirm this id
-   *  instead of reading it from the URL / sessionStorage. */
-  initialOrderId?: string;
+  /** The order to confirm: the one in Bold's return URL, or the one of a
+   *  permanent [token] page that is not paid yet. */
+  orderId: string;
   lang?: string;
 }
 
-type Phase = "loading" | "success" | "pending" | "failed" | "notfound";
-
-// The contact the failed / not-found states offer (same number as the site's
-// floating button, the inbox that answers the ticket emails).
-const WHATSAPP_URL = "https://wa.me/41782231433";
-const CONTACT_EMAIL = "afroinsantamarta@gmail.com";
+type Phase = "loading" | "success" | "pending" | "failed";
 
 function eventSubtitle(event: any, lang: string): string | null {
   if (!event) return null;
@@ -36,7 +32,7 @@ export default function TicketReceipt({
   t,
   eventsPath,
   ticketsPath,
-  initialOrderId,
+  orderId,
   lang,
 }: Props) {
   const [phase, setPhase] = React.useState<Phase>("loading");
@@ -45,25 +41,6 @@ export default function TicketReceipt({
   const [tickets, setTickets] = React.useState<TicketView[]>([]);
 
   React.useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    let storedOrderId: string | null = null;
-    try {
-      storedOrderId = sessionStorage.getItem("tix_order_id");
-    } catch {
-      /* storage blocked */
-    }
-    const orderId =
-      initialOrderId ||
-      params.get("bold-order-id") ||
-      storedOrderId ||
-      params.get("bold_order_id") ||
-      params.get("orderId");
-
-    if (!orderId) {
-      setPhase("notfound");
-      return;
-    }
-
     let cancelled = false;
     (async () => {
       try {
@@ -96,7 +73,7 @@ export default function TicketReceipt({
     return () => {
       cancelled = true;
     };
-  }, [initialOrderId]);
+  }, [orderId]);
 
   // The page hero (server-rendered, outside this island) says "Tus entradas"
   // only once there are tickets; "Tu compra" while loading or on an error.
@@ -151,11 +128,10 @@ export default function TicketReceipt({
   const head = {
     pending: { cls: "pending", icon: "…", key: "pending" },
     failed: { cls: "fail", icon: "!", key: "failed" },
-    notfound: { cls: "fail", icon: "?", key: "notfound" },
     // "success" without an order (should not happen): the pending screen.
     success: { cls: "pending", icon: "…", key: "pending" },
   }[phase];
-  const needsContact = phase !== "pending";
+  const needsContact = phase === "failed";
 
   return (
     <div className="receipt">

@@ -118,3 +118,18 @@ test("escapes buyer and event text in the HTML", () => {
   assert.ok(mail.html.includes("&lt;script&gt;"));
   assert.ok(mail.html.includes("Fiesta &quot;A&amp;B&quot;"));
 });
+
+test("tickets asked for again do not read like a new purchase", () => {
+  const confirmed = { es: "Tu compra está confirmada", en: "Your purchase is confirmed", fr: "Ton achat est confirmé" };
+  const ignore = { es: "Si no fuiste tú", en: "If it wasn't you", fr: "Si ce n'était pas toi" };
+  for (const lang of ["es", "en", "fr"] as const) {
+    const first = buildTicketEmail({ ...base, lang });
+    const again = buildTicketEmail({ ...base, lang, onRequest: true });
+    assert.ok(first.text.includes(confirmed[lang]));
+    assert.ok(!first.text.includes(ignore[lang]));
+    assert.ok(!again.text.includes(confirmed[lang]));
+    assert.ok(again.text.includes(ignore[lang]));
+    assert.equal(again.subject, first.subject);
+    for (const code of base.codes) assert.ok(again.text.includes(code));
+  }
+});

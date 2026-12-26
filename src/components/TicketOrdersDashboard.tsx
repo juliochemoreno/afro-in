@@ -31,6 +31,7 @@ interface TicketOrderRow {
   bold_order_id: string;
   status: string;
   provider?: string;
+  provider_status?: string | null;
   amount: number;
   event_id: number;
   event_name: string;
@@ -70,7 +71,18 @@ const STATUS: Record<string, { label: string; cls: string }> = {
     label: "Rechazado",
     cls: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400",
   },
+  cancelled: {
+    label: "Cancelado",
+    cls: "bg-muted text-muted-foreground",
+  },
 };
+
+// A checkout opened and never paid is closed by hand as "rejected" with our own
+// ABANDONED mark, so a late Bold approval can still complete it. The admin shows
+// it as cancelled, apart from the payments Bold rejected.
+function paymentStatus(o: TicketOrderRow): string {
+  return o.status === "rejected" && o.provider_status === "ABANDONED" ? "cancelled" : o.status;
+}
 
 function formatDate(ts?: string | null): string {
   if (!ts) return "—";
@@ -215,10 +227,11 @@ const STATUS_OPTIONS = [
   { value: "courtesy", label: "Cortesía" },
   { value: "pending", label: "Pendiente" },
   { value: "rejected", label: "Rechazado" },
+  { value: "cancelled", label: "Cancelado" },
 ] as const;
 
 function shownStatus(o: TicketOrderRow): string {
-  return o.provider === "courtesy" ? "courtesy" : o.status;
+  return o.provider === "courtesy" ? "courtesy" : paymentStatus(o);
 }
 
 // Estado column filter: tick the statuses to show (model null = all).
@@ -274,7 +287,7 @@ function StatusCell(p: any) {
   }
   return (
     <div className="flex h-full items-center">
-      <StatusPill status={d.status} />
+      <StatusPill status={paymentStatus(d)} />
     </div>
   );
 }
@@ -658,7 +671,7 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
                 o.quantity,
                 o.amount,
                 `${o.checked_in_count}/${o.ticket_count || o.quantity}`,
-                o.status,
+                paymentStatus(o),
                 `"${formatDate(o.created_at)}"`
               ]);
               const csvContent = "\uFEFF" + [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
@@ -703,7 +716,7 @@ export default function TicketOrdersDashboard({ event }: DashboardProps = {}) {
                   <span className="text-muted-foreground font-mono text-sm font-normal">
                     Ref. {orderRef(selected.bold_order_id)}
                   </span>
-                  <StatusPill status={selected.status} />
+                  <StatusPill status={paymentStatus(selected)} />
                 </DialogTitle>
                 <DialogDescription>
                   {selected.event_name} ·{" "}

@@ -50,6 +50,7 @@ export function buildMainMenu(t: T, path: PathFn, lang: string) {
   const footerLinks: MenuLink[] = [
     items[0],
     items[1],
+    { href: path("/entradas", lang), label: t("nav.tickets") },
     items[2],
     ...(items[3].children as MenuLink[]),
     { href: path("/#contacto", lang), label: t("nav.contact") },

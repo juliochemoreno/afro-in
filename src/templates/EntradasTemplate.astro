@@ -7,10 +7,12 @@ import Header from "@/components/Header.astro";
 import Footer from "@/components/Footer.astro";
 import FestivalFont from "@/components/FestivalFont.astro";
 import TicketReceipt from "@/components/TicketReceipt";
+import TicketFinder from "@/components/TicketFinder";
 import TicketList from "@/components/TicketList";
 import type { TicketOrderView } from "@/lib/tickets";
 import { shortDateRange } from "@/lib/eventDisplay";
 import { orderRef } from "@/lib/orderRef";
+import { RESEND_WAIT_MINUTES } from "@/lib/ticketEmailClaim";
 import { getTranslatedPath, useTranslations } from "@/i18n/utils";
 // Static asset (no astro:assets optimizing: SSR page, rule 4).
 import heroPhoto from "@/assets/img/2017/2017-afroin-img-1.jpg";
@@ -28,6 +30,13 @@ interface Props {
 const { lang = "es", tokenOrder, permalink } = Astro.props;
 const t = useTranslations(lang as any);
 
+// Bold sends the buyer back with the order id in the URL. Without one, the page
+// is "Mis entradas": the search by email.
+const returnedOrderId = ["bold-order-id", "bold_order_id", "orderId"]
+  .map((key) => Astro.url.searchParams.get(key))
+  .find(Boolean);
+const isFinder = !tokenOrder && !returnedOrderId;
+
 const navLinks = [
   { href: getTranslatedPath("/", lang), label: t("nav.home") },
   { href: getTranslatedPath("/eventos", lang), label: t("nav.events") },
@@ -42,8 +51,6 @@ const T_KEYS = [
   "tix.receipt.pending.text",
   "tix.receipt.failed.title",
   "tix.receipt.failed.text",
-  "tix.receipt.notfound.title",
-  "tix.receipt.notfound.text",
   "tix.receipt.contact.whatsapp",
   "tix.receipt.contact.email",
   "tix.receipt.yourorder",
@@ -63,7 +70,29 @@ const T_KEYS = [
   "tix.ticket.used",
   "tix.ticket.kind",
 ];
-const strings = Object.fromEntries(T_KEYS.map((k) => [k, t(k as any)]));
+const FINDER_KEYS = [
+  "tix.find.lead",
+  "tix.find.submit",
+  "tix.find.sending",
+  "tix.find.err",
+  "tix.find.sent.title",
+  "tix.find.sent.text",
+  "tix.find.sent.retry",
+  "tix.find.again",
+  "tix.find.help",
+  "tix.form.email",
+  "tix.form.email.ph",
+  "tix.form.err.email",
+  "tix.receipt.pending.title",
+  "tix.receipt.pending.text",
+  "tix.receipt.contact.whatsapp",
+  "tix.receipt.contact.email",
+];
+const pick = (keys: string[]) =>
+  Object.fromEntries(
+    keys.map((k) => [k, t(k as any).replace("{min}", String(RESEND_WAIT_MINUTES))])
+  );
+const strings = pick(isFinder ? FINDER_KEYS : T_KEYS);
 
 const eventsPath = getTranslatedPath("/eventos", lang);
 const ticketsPath = getTranslatedPath("/entradas", lang);
@@ -87,7 +116,7 @@ const tokenImage = tokenOrder?.event?.image_r2_key
   : null;
 ---
 
-<Layout title={t("tix.receipt.yourtickets")} noindex={true}>
+<Layout title={t(isFinder ? "nav.tickets" : "tix.receipt.yourtickets")} noindex={true}>
   <FestivalFont slot="head" />
   <Header navLinks={navLinks} variant="festival" />
   <main class="fz tx-page tix-page">
@@ -96,7 +125,15 @@ const tokenImage = tokenOrder?.event?.image_r2_key
       <div class="fz-wrap fz-photo-hero-content">
         {/* "Tus entradas" once there are tickets; TicketReceipt updates it client-side. */}
         <h1 class="fz-display tx-hero-title">
-          {t(tokenCompleted ? "tix.receipt.yourtickets" : "tix.receipt.yourorder")}
+          {
+            t(
+              isFinder
+                ? "nav.tickets"
+                : tokenCompleted
+                  ? "tix.receipt.yourtickets"
+                  : "tix.receipt.yourorder"
+            )
+          }
         </h1>
       </div>
     </section>
@@ -131,18 +168,21 @@ const tokenImage = tokenOrder?.event?.image_r2_key
               t={strings}
               eventsPath={eventsPath}
               ticketsPath={ticketsPath}
-              initialOrderId={tokenOrder.order!.bold_order_id}
+              orderId={tokenOrder.order!.bold_order_id}
               lang={lang}
             />
           )
-        ) : (
+        ) : returnedOrderId ? (
           <TicketReceipt
             client:only="react"
             t={strings}
             eventsPath={eventsPath}
             ticketsPath={ticketsPath}
+            orderId={returnedOrderId}
             lang={lang}
           />
+        ) : (
+          <TicketFinder client:load ticketsPath={ticketsPath} t={strings} />
         )
       }
     </div>
@@ -183,7 +223,7 @@ const tokenImage = tokenOrder?.event?.image_r2_key
     padding: 40px var(--fz-gutter) 0;
   }
 
-  /* Pending / failed / not found: no frame, aligned to the page container. */
+  /* Pending / failed / search: no frame, aligned to the page container. */
   .tix-page .receipt {
     max-width: 560px;
     padding: 8px 0 0;
@@ -238,6 +278,111 @@ const tokenImage = tokenOrder?.event?.image_r2_key
     color: var(--tx-fg);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  /* "Mis entradas": the same fields as the purchase form. */
+  .tix-page .tix-find {
+    max-width: 460px;
+  }
+  .tix-page .tix-find h2:focus {
+    outline: none;
+  }
+  .tix-page .tix-find .receipt-text + .receipt-text {
+    margin-top: -8px;
+  }
+  .tix-page .tix-find .receipt-text strong {
+    color: var(--tx-fg);
+    overflow-wrap: anywhere;
+  }
+  .tix-page .tix-find-pending {
+    margin: 0 0 24px;
+    padding: 12px 14px;
+    background: var(--tx-soft);
+    color: var(--tx-fg);
+  }
+  .tix-page .tix-find .ck-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tix-page .tix-find .ck-field > label {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--tx-muted);
+  }
+  .tix-page .tix-input-icon {
+    position: relative;
+    display: block;
+  }
+  .tix-page .tix-input-icon svg {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--tx-muted);
+    pointer-events: none;
+  }
+  .tix-page .tix-find input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px 0 42px;
+    border: 1px solid var(--tx-field-line);
+    border-radius: 0;
+    background: var(--tx-field);
+    color: var(--tx-fg);
+    font-family: inherit;
+    font-size: 16px;
+  }
+  .tix-page .tix-find input::placeholder {
+    color: var(--tx-placeholder);
+  }
+  .tix-page .tix-find input:focus {
+    outline: none;
+    border-color: var(--tx-accent);
+    box-shadow: 0 0 0 3px var(--tx-line);
+  }
+  .tix-page .tix-find .is-invalid input {
+    border-color: var(--tx-error);
+    background-color: var(--tx-error-bg);
+  }
+  .tix-page .tix-find .ck-field-error {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tx-error);
+  }
+  .tix-page .tix-find .ck-error {
+    margin: 16px 0 0;
+    padding: 10px 12px;
+    border-left: 4px solid var(--fz-red);
+    background: var(--tx-error-bg);
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .tix-page .tix-find .btn {
+    width: 100%;
+    min-height: 54px;
+    margin-top: 16px;
+  }
+  .tix-page .tix-find-help {
+    margin: 28px 0 0;
+    font-size: 14px;
+    color: var(--tx-muted);
+  }
+  .tix-page .tix-find-help a {
+    color: var(--tx-fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    overflow-wrap: anywhere;
+  }
+  .tix-page .receipt button.tix-continue {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
   }
   .tix-page .receipt .tix-continue {
     color: var(--tx-fg);
