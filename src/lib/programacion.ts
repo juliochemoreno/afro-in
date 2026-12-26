@@ -134,8 +134,29 @@ export function joinList(items: string[], lang: Lang): string {
 // activities their sign-up button (see activitySignup.ts).
 export const SALES = {
   tickets: { url: "/eventos/pase-afroin-2027-santa-marta" },
-  afroBatalla: { price: 30000, url: "" },
+  afroBatalla: {
+    url: "/eventos/afro-batallas-2027-santa-marta",
+    // The battles' own day and place, for the event page and card (shownEvent).
+    date: "2027-01-17T16:00",
+    venue: "Masaya",
+  },
 };
+
+// Events people sign up for (to dance) instead of buying tickets to attend.
+export function isSignupEvent(slug: string): boolean {
+  return SALES.afroBatalla.url === `/eventos/${slug}`;
+}
+
+// An event as its page and card show it. The sign-up shows when and where the
+// battles are; its stored event keeps the three days and venues, because the
+// sign-up is also the entry (door check-in, ticket and email read those).
+export function shownEvent<
+  E extends { slug: string; event_date: string; end_date?: string | null; venue: string | null },
+>(event: E): E {
+  if (!isSignupEvent(event.slug)) return event;
+  const { date, venue } = SALES.afroBatalla;
+  return { ...event, event_date: date, end_date: null, venue };
+}
 
 export type TierStage = "upcoming" | "current" | "past";
 

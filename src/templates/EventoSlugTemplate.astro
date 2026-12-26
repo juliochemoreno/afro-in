@@ -16,6 +16,7 @@ import { countries } from "@/data/countries";
 import type { PublicEvent } from "@/lib/tickets";
 import { stageName, type StageStatus } from "@/lib/ticketStages";
 import { eventTime, kickerDate, localeTag } from "@/lib/eventDisplay";
+import { isSignupEvent, shownEvent } from "@/lib/programacion";
 import { getTranslatedPath, useTranslations } from "@/i18n/utils";
 
 interface Props {
@@ -23,7 +24,8 @@ interface Props {
   lang?: string;
 }
 
-const { event, lang = "es" } = Astro.props;
+const { lang = "es" } = Astro.props;
+const event = shownEvent(Astro.props.event);
 const t = useTranslations(lang as any);
 
 const tag = localeTag(lang);
@@ -54,6 +56,12 @@ const navLinks = [
 const successPath = getTranslatedPath("/entradas", lang);
 const sale = event.sale;
 const staged = event.stages.length > 0;
+const signup = isSignupEvent(event.slug);
+const buyTitle = signup
+  ? t("edition.signup")
+  : event.price === 0
+    ? t("tix.detail.reserve")
+    : t("tix.detail.buy");
 const notOpenYet = sale?.state === "upcoming";
 const showRemaining = !event.soldOut && !notOpenYet && event.remaining <= 20;
 const place = [event.city, event.department].filter(Boolean).join(" · ");
@@ -178,7 +186,7 @@ const strings = Object.fromEntries(T_KEYS.map((k) => [k, t(k as any)]));
           <section class="evento-tickets" aria-labelledby="evento-tickets-title">
             <div class="fz-tickets evento-tickets-inner">
               <h2 id="evento-tickets-title" class="fz-display">
-                {staged ? t("tix.stages.title") : event.price === 0 ? t("tix.detail.reserve") : t("tix.detail.buy")}
+                {staged ? t("tix.stages.title") : buyTitle}
               </h2>
               {
                 staged ? (
@@ -205,9 +213,7 @@ const strings = Object.fromEntries(T_KEYS.map((k) => [k, t(k as any)]));
 
               <div class:list={["evento-buy", { "evento-buy--single": !staged }]}>
                 {staged && (
-                  <h3 class="fz-display">
-                    {event.price === 0 ? t("tix.detail.reserve") : t("tix.detail.buy")}
-                  </h3>
+                  <h3 class="fz-display">{buyTitle}</h3>
                 )}
                 {notOpenYet && sale?.state === "upcoming" ? (
                   <div class="tix-soldout">
@@ -225,6 +231,7 @@ const strings = Object.fromEntries(T_KEYS.map((k) => [k, t(k as any)]));
                     remaining={event.remaining}
                     remainingNote={remainingNote}
                     qtyPrice={!staged && event.price > 0 ? priceLabel(event.price) : undefined}
+                    signup={signup}
                     successPath={successPath}
                     t={strings}
                   />

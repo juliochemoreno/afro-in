@@ -16,9 +16,11 @@ import {
   flagEmoji,
   formatCop,
   isComingSoon,
+  isSignupEvent,
   joinList,
   journeyDays,
   parseIsoDate,
+  shownEvent,
   SALES,
   bogotaToday,
   tierStage,
@@ -176,11 +178,30 @@ test("day anchors use the full date", () => {
   assert.throws(() => dayAnchor("16"));
 });
 
-test("sales config keeps the Afro Batalla price, with every link a site path or empty", () => {
-  assert.equal(SALES.afroBatalla.price, 30000);
+test("every sales link is a site path or empty", () => {
   for (const { url } of [SALES.tickets, SALES.afroBatalla]) {
     assert.match(url, /^(\/eventos\/[a-z0-9-]+)?$/);
   }
+});
+
+test("only the Afro Batalla event is a sign-up", () => {
+  assert.equal(isSignupEvent(SALES.afroBatalla.url.replace("/eventos/", "")), true);
+  assert.equal(isSignupEvent(SALES.tickets.url.replace("/eventos/", "")), false);
+  assert.equal(isSignupEvent(""), false);
+});
+
+test("the sign-up shows the battles' day and place, other events their own", () => {
+  const stored = { event_date: "2027-01-15T21:00", end_date: "2027-01-17", venue: "La Puerta" };
+  const signup = { slug: SALES.afroBatalla.url.replace("/eventos/", ""), ...stored };
+  assert.deepEqual(shownEvent(signup), {
+    slug: signup.slug,
+    event_date: SALES.afroBatalla.date,
+    end_date: null,
+    venue: SALES.afroBatalla.venue,
+  });
+  assert.equal(signup.end_date, "2027-01-17"); // the stored event is untouched
+  const other = { slug: "otro-evento", ...stored };
+  assert.deepEqual(shownEvent(other), other);
 });
 
 test("price stages follow the date, with open ends and inclusive limits", () => {
