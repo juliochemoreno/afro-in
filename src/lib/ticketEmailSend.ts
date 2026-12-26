@@ -12,13 +12,11 @@
 
 import { TICKETS_FROM, TICKETS_REPLY_TO, sendEmail } from "@/lib/email";
 import { buildTicketEmail, ticketsPath } from "@/lib/ticketEmail";
-import { getTicketOrderByBoldId, orderLocale } from "@/lib/tickets";
+import { getTicketOrderByBoldId, issueTicketsForOrder, orderLocale } from "@/lib/tickets";
+import { CLAIM_EMAIL_SQL, UPCOMING_ORDERS_SQL, type EmailSender } from "@/lib/ticketEmailClaim";
+import { doorDay } from "@/lib/doorDay";
 import { LOGO_PNG } from "@/lib/emailLogo";
 
-/** Automatic attempts per order; after that only the admin button sends. */
-export const MAX_EMAIL_ATTEMPTS = 3;
-/** A claim older than this is a worker that died mid-send: retry it. */
-const STALE_SENDING = "-10 minutes";
 /**
  * Production links always point at the canonical site, whatever host Bold or
  * the buyer used: the email is permanent. Outside production (marked by the
@@ -37,7 +35,7 @@ interface EmailEnv {
 export async function sendTicketEmail(
   env: EmailEnv,
   boldOrderId: string,
-  opts: { origin: string; force?: boolean }
+  opts: { origin: string; sender?: EmailSender }
 ): Promise<{ status: TicketEmailStatus; error?: string }> {
   try {
     if (!env.RESEND_API_KEY) {
@@ -46,20 +44,8 @@ export async function sendTicketEmail(
     }
     const db = env.DB;
 
-    const claim = await db
-      .prepare(
-        `UPDATE ticket_orders
-            SET email_status = 'sending', email_attempt_at = datetime('now'),
-                email_attempts = email_attempts + 1
-          WHERE bold_order_id = ?1 AND status = 'completed' AND tickets_issued = 1
-            AND (?2 = 1
-                 OR email_status IS NULL
-                 OR (email_status = 'failed' AND email_sent_at IS NULL AND email_attempts < ?3)
-                 OR (email_status = 'sending' AND email_attempts <= ?3
-                     AND email_attempt_at < datetime('now', '${STALE_SENDING}')))`
-      )
-      .bind(boldOrderId, opts.force ? 1 : 0, MAX_EMAIL_ATTEMPTS)
-      .run();
+    const sender = opts.sender ?? "auto";
+    const claim = await db.prepare(CLAIM_EMAIL_SQL).bind(boldOrderId, sender).run();
     if (!claim.meta.changes) return { status: "not_due" };
 
     // A failed resend of an order the buyer already received keeps it 'sent'
@@ -100,17 +86,19 @@ export async function sendTicketEmail(
       ticketsUrl: `${env.EMAIL_SUBJECT_PREFIX ? opts.origin : PRODUCTION_ORIGIN}${ticketsPath(lang, order.access_token)}`,
       subjectPrefix: env.EMAIL_SUBJECT_PREFIX ?? "",
       logoPng: LOGO_PNG,
+      onRequest: sender === "buyer",
     });
 
     // One key per order for automatic sends (a retry after a lost answer is
-    // dropped by Resend); a new key per admin send, which is meant to resend.
+    // dropped by Resend); a new key per admin or buyer send, meant to resend.
     const attempts = await db
       .prepare(`SELECT email_attempts AS n FROM ticket_orders WHERE bold_order_id = ?`)
       .bind(boldOrderId)
       .first<{ n: number }>();
-    const idempotencyKey = opts.force
-      ? `ticket-email/${boldOrderId}/admin-${Number(attempts?.n ?? 0)}`
-      : `ticket-email/${boldOrderId}`;
+    const idempotencyKey =
+      sender === "auto"
+        ? `ticket-email/${boldOrderId}`
+        : `ticket-email/${boldOrderId}/${sender}-${Number(attempts?.n ?? 0)}`;
 
     const res = await sendEmail(
       env.RESEND_API_KEY,
@@ -139,5 +127,32 @@ export async function sendTicketEmail(
   } catch (e) {
     console.error("ticket email: unexpected error", boldOrderId, String((e as Error)?.message ?? e).slice(0, 120));
     return { status: "failed", error: "unexpected error" };
+  }
+}
+
+/** Resend takes 2 requests per second: a pause between a buyer's purchases. */
+const SEND_PAUSE_MS = 600;
+
+/**
+ * "Mis entradas": sends the tickets of every upcoming purchase made with an
+ * email, to that email. Tells the caller nothing, so nobody can learn from the
+ * page who bought. Never throws.
+ */
+export async function sendTicketsToBuyer(
+  env: EmailEnv,
+  email: string,
+  opts: { origin: string }
+): Promise<void> {
+  try {
+    const { results } = await env.DB.prepare(UPCOMING_ORDERS_SQL)
+      .bind(email, doorDay())
+      .all<{ bold_order_id: string; no_tickets: number }>();
+    for (const [i, order] of results.entries()) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, SEND_PAUSE_MS));
+      if (order.no_tickets) await issueTicketsForOrder(env.DB, order.bold_order_id);
+      await sendTicketEmail(env, order.bold_order_id, { origin: opts.origin, sender: "buyer" });
+    }
+  } catch (e) {
+    console.error("ticket finder: unexpected error", String((e as Error)?.message ?? e).slice(0, 120));
   }
 }

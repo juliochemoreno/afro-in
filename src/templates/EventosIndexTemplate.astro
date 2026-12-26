@@ -182,6 +182,10 @@ const showFestival = !!festivalEnd && bogotaToday() <= festivalEnd;
           </ul>
         )
       }
+      <p class="events-bought">
+        {t("tix.list.bought")}{" "}
+        <a href={getTranslatedPath("/entradas", lang)}>{t("nav.tickets")}</a>
+      </p>
     </section>
   </main>
   <Footer variant="festival" />
@@ -197,6 +201,16 @@ const showFestival = !!festivalEnd && bogotaToday() <= festivalEnd;
   }
   .events-list .tx-h2 {
     margin-bottom: 32px;
+  }
+  .events-bought {
+    margin: 32px 0 0;
+    color: var(--tx-muted);
+  }
+  .fz .events-bought a {
+    color: var(--tx-fg);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   /* Empty list: an invitation on the left, the 2027 festival on the right. */
   .events-empty {
