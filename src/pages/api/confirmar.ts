@@ -2,7 +2,8 @@ import type { APIRoute } from "astro";
 
 export const prerender = false;
 
-// API to confirm completed donation
+// API to confirm a completed PayPal donation. Bold ones are confirmed by asking
+// Bold (api/bold-confirmar and its webhook).
 export const POST: APIRoute = async ({ request, locals }) => {
   const runtime = locals.runtime;
   const env = runtime.env;
@@ -21,7 +22,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const result = await env.DB.prepare(
       `UPDATE donors 
        SET status = 'completed', completed_at = CURRENT_TIMESTAMP 
-       WHERE id = ? AND status = 'pending'`
+       WHERE id = ? AND status = 'pending' AND provider = 'paypal'`
     )
       .bind(id)
       .run();
